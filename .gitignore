@@ -1,0 +1,7 @@
+# Environnement virtuel : se recrée avec « pip install -r requirements.txt »
+.venv/
+
+# Fichiers produits automatiquement par Python et par macOS
+__pycache__/
+*.pyc
+.DS_Store
