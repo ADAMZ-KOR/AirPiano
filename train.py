@@ -8,9 +8,12 @@ script:
    never seen (cross-validation by recording condition);
 3. compares the two in terms of events: pinches detected, missed,
    extra, unintended triggers;
-4. trains the final model on all sessions and saves it to
+4. chooses the classifier's probability threshold by NESTED
+   cross-validation: for each held-out condition, the threshold is picked
+   using the other conditions only, so the test data never sets it;
+5. trains the final model on all sessions and saves it to
    pinch_model.json (used by air_piano.py --decision combined);
-5. writes the details to training_results.txt, for the report.
+6. writes the details to training_results.txt, for the report.
 
 Usage (virtual environment activated, scikit-learn installed):
     python train.py
@@ -45,7 +48,9 @@ BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 MODEL_FILE = BASE_DIR / "pinch_model.json"
 RESULTS_FILE = BASE_DIR / "training_results.txt"
-AI_THRESHOLD = 0.5   # probability above which the classifier accepts a trigger
+AI_THRESHOLD = 0.5   # reference probability threshold, used for the comparison tables
+# Candidate thresholds for the nested cross-validation (section 3 of the results).
+THRESHOLD_GRID = (0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
 
 
 # ------------------------------------------------------------------- data
@@ -216,6 +221,48 @@ def evaluate_combined(sessions: list, factory, threshold: float) -> tuple:
     return add_up(list(summaries.values())), summaries
 
 
+def event_scores(total: dict) -> tuple:
+    """(TP, FP, FN, precision, recall, F1) of a total returned by add_up()."""
+    tp, fp, fn = total["detected"], total["unintended"] + total["extra"], total["missed"]
+    return (tp, fp, fn) + precision_recall_f1(tp, fp, fn)
+
+
+def choose_threshold(sessions: list, factory) -> float:
+    """Probability threshold of THRESHOLD_GRID with the best per-event F1, measured by
+    cross-validation over the conditions of `sessions` (ties: the lowest threshold)."""
+    best_f1, best_threshold = -1.0, None
+    for threshold in THRESHOLD_GRID:
+        total, _ = evaluate_combined(sessions, factory, threshold)
+        f1 = event_scores(total)[5]
+        if f1 > best_f1:
+            best_f1, best_threshold = f1, threshold
+    return best_threshold
+
+
+def evaluate_nested(sessions: list, factory) -> tuple:
+    """Thresholds + classifier with a probability threshold chosen by nested
+    cross-validation. For each held-out condition, the threshold is chosen on the
+    other conditions only (inner cross-validation), then the model trained on those
+    conditions is applied to the held-out one with that threshold.
+    Returns (total, {condition: threshold chosen})."""
+    summaries, chosen = {}, {}
+    for condition in sorted({s["condition"] for s in sessions}):
+        training = [s for s in sessions if s["condition"] != condition]
+        test = [s for s in sessions if s["condition"] == condition]
+        X, y = labelled_data(training)
+        if len(np.unique(y)) < 2:
+            continue
+        threshold = choose_threshold(training, factory)
+        chosen[condition] = threshold
+        model = factory().fit(X, y)
+        for session in test:
+            frames = threshold_triggers(session)
+            if len(frames):
+                frames = frames[model.predict_proba(session["X"][frames])[:, 1] > threshold]
+            summaries[session["name"]] = count_events(session, frames)
+    return add_up(list(summaries.values())), chosen
+
+
 def out_of_sample_predictions(sessions: list, factory) -> tuple:
     """Frame-by-frame classifier probabilities, each condition being predicted by a
     model that has not seen it. Returns (labels, probabilities)."""
@@ -348,7 +395,30 @@ def main() -> int:
     write(f"    (imbalanced classes: {int((y_true == 1).sum())} positive frames out of "
           f"{len(y_true)}; accuracy alone would be misleading)")
 
-    # --- 3. Final model: logistic regression on all sessions ---
+    # --- 3. Probability threshold chosen by nested cross-validation ---
+    nested_total, chosen = evaluate_nested(sessions, lr_factory)
+    final_threshold = choose_threshold(sessions, lr_factory)
+    write()
+    write("== 3. Logistic regression with a threshold chosen by nested cross-validation ==")
+    write("  For each held-out condition, the probability threshold is the one with the best")
+    write("  per-event F1 on the OTHER conditions (inner cross-validation, candidates "
+          f"{', '.join(f'{t:.1f}' for t in THRESHOLD_GRID)}).")
+    write("  The held-out condition is never used to choose its own threshold.")
+    for condition, threshold in chosen.items():
+        write(f"    held out {condition:<16} threshold chosen {threshold:.1f}")
+    write()
+    write(f"  {'method':<34} {'TP':>4} {'FP':>4} {'FN':>4} {'precision':>10} {'recall':>8} {'F1':>6}")
+    for name, t in (("thresholds only", threshold_total),
+                    (f"thresholds + LR, p > {AI_THRESHOLD}", totals["thresholds + logistic regression"]),
+                    ("thresholds + LR, nested threshold", nested_total)):
+        tp, fp, fn, precision, recall, f1 = event_scores(t)
+        write(f"  {name:<34} {tp:>4} {fp:>4} {fn:>4} {precision:>10.2f} {recall:>8.2f} {f1:>6.2f}")
+    write(f"  (nested threshold: {nested_total['unintended']} note(s) during traps, "
+          f"{nested_total['extra']} extra notes in a pinch slot)")
+    write(f"  Threshold for the application, chosen the same way on all {len(conditions)} conditions: "
+          f"{final_threshold:.1f}")
+
+    # --- 4. Final model: logistic regression on all sessions ---
     X, y = labelled_data(sessions)
     pipeline = lr_factory().fit(X, y)
     scaler, regression = pipeline[0], pipeline[-1]
@@ -360,7 +430,7 @@ def main() -> int:
         "stds": scaler.scale_.tolist(),
         "weights": regression.coef_[0].tolist(),
         "bias": float(regression.intercept_[0]),
-        "threshold": AI_THRESHOLD,
+        "threshold": final_threshold,
         "n_positive_frames": int((y == 1).sum()),
         "n_negative_frames": int((y == 0).sum()),
     }
@@ -373,12 +443,13 @@ def main() -> int:
     max_gap = float(np.max(np.abs(expected - obtained)))
 
     write()
-    write("== 3. Final model (logistic regression, all sessions) ==")
+    write("== 4. Final model (logistic regression, all sessions) ==")
     write(f"  {int((y == 1).sum())} positive frames, {int((y == 0).sum())} negative frames")
     write("  Weights of the standardised features (most influential first):")
     for j in np.argsort(-np.abs(regression.coef_[0])):
         write(f"    {NAMES[j]:<26} {regression.coef_[0][j]:+.2f}")
     write(f"  Maximum gap between scikit-learn and the application's computation: {max_gap:.2e}")
+    write(f"  Probability threshold saved with the model: {final_threshold:.1f}")
     write(f"  Model saved: {MODEL_FILE.name}")
 
     RESULTS_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")

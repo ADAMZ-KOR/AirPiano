@@ -1,6 +1,6 @@
 {
   "type": "logistic_regression",
-  "date": "2026-12-02T23:42:40",
+  "date": "2026-12-02T23:56:06",
   "features": [
     "pinch",
     "pinch_var_0.1s",
@@ -74,7 +74,7 @@
     -1.610447329775264
   ],
   "bias": -7.358110476736361,
-  "threshold": 0.5,
+  "threshold": 0.7,
   "n_positive_frames": 301,
   "n_negative_frames": 5290
 }

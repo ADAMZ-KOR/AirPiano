@@ -1,4 +1,4 @@
-Air Piano - training run of 02/12/2026 23:42 (scikit-learn 1.9.1)
+Air Piano - training run of 02/12/2026 23:55 (scikit-learn 1.9.1)
 
 == Sessions used ==
   session_20261125_173430_pinches.csv        pinches     condition "lamp, normal": 797 frames, hand detected 97 %, 91 positive frames, 547 negative
@@ -67,7 +67,23 @@ Cross-validation: 4 conditions, each held out in turn.
     precision 0.44, recall 0.87, F1 0.59, accuracy 0.934
     (imbalanced classes: 301 positive frames out of 5591; accuracy alone would be misleading)
 
-== 3. Final model (logistic regression, all sessions) ==
+== 3. Logistic regression with a threshold chosen by nested cross-validation ==
+  For each held-out condition, the probability threshold is the one with the best
+  per-event F1 on the OTHER conditions (inner cross-validation, candidates 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9).
+  The held-out condition is never used to choose its own threshold.
+    held out dark, normal     threshold chosen 0.6
+    held out lamp, close      threshold chosen 0.7
+    held out lamp, far        threshold chosen 0.9
+    held out lamp, normal     threshold chosen 0.9
+
+  method                               TP   FP   FN  precision   recall     F1
+  thresholds only                      63   32   17       0.66     0.79   0.72
+  thresholds + LR, p > 0.5             61   10   19       0.86     0.76   0.81
+  thresholds + LR, nested threshold    61    4   19       0.94     0.76   0.84
+  (nested threshold: 1 note(s) during traps, 3 extra notes in a pinch slot)
+  Threshold for the application, chosen the same way on all 4 conditions: 0.7
+
+== 4. Final model (logistic regression, all sessions) ==
   301 positive frames, 5290 negative frames
   Weights of the standardised features (most influential first):
     middle_extension           +8.52
@@ -87,4 +103,5 @@ Cross-validation: 4 conditions, each held out in turn.
     thumb_middle               +0.39
     thumb_index_depth          +0.19
   Maximum gap between scikit-learn and the application's computation: 4.44e-16
+  Probability threshold saved with the model: 0.7
   Model saved: pinch_model.json
