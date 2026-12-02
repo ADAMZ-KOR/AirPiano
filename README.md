@@ -1,94 +1,102 @@
 # Air Piano
 
-Piano virtuel à sept touches (Do à Si) contrôlé par la main devant la webcam :
-l'index choisit la touche, un pincement pouce-index joue la note.
+A seven-key virtual piano (Do to Si) played with one hand in front of the webcam:
+the index finger chooses the key, a thumb-index pinch plays the note.
 
-Projet du cours « Traitement numérique de l'image », ESAIP Ing4 S7, 2026.
-Auteur : Adem Bennour.
+Project for the "Digital Image Processing" course, ESAIP Ing4 S7, 2026.
+Author: Adem Bennour.
 
-Chaîne de traitement : image webcam 1280 × 720 → réduction à 960 × 540 et miroir
-→ 21 points de la main (MediaPipe Hands) → d'un côté le bout de l'index, filtre 1€
-et choix de la touche avec hystérésis ; de l'autre la mesure de pincement, un
-automate à deux seuils, puis un classifieur facultatif → note synthétisée.
+Processing chain: 1280 × 720 webcam frame → resized to 960 × 540 and mirrored
+→ 21 hand landmarks (MediaPipe Hands) → on one side the index tip, 1€ filter
+and key choice with hysteresis; on the other the pinch measure, a
+two-threshold state machine, then an optional classifier → synthesised note.
 
-Tout fonctionne sur le Mac seul : webcam intégrée, haut-parleurs, sans Internet
-ni matériel externe.
+Everything runs on the Mac alone: built-in webcam and speakers, no Internet
+and no external hardware.
+
+The project report is `air_piano_report.pdf` (28 pages).
 
 ## Installation (macOS, Python 3.12)
 
     python3.12 -m venv .venv
     source .venv/bin/activate
     pip install -r requirements.txt
-    python etapes/etape1_verif_env.py     # vérifie les versions
+    python steps/step1_check_env.py      # checks the versions
 
-mediapipe 0.10.21 est la dernière version disponible pour Mac Intel : ne pas la
-mettre à jour. Elle impose numpy < 2 et installe elle-même opencv-contrib-python
-et sounddevice.
+mediapipe 0.10.21 is the last release available for Intel Macs: do not
+upgrade it. It requires numpy < 2 and itself installs opencv-contrib-python
+and sounddevice.
 
-## Lancer l'application
+## Running the application
 
-    python air_piano.py                    # décision par seuils
-    python air_piano.py --decision mixte   # seuils + accord du classifieur
+    python air_piano.py                       # decision by thresholds
+    python air_piano.py --decision combined   # thresholds + classifier approval
 
-Touches (fenêtre vidéo au premier plan) : `m` mode libre / apprentissage,
-`1`-`3` mélodie, `i` classifieur, `c` calibrer, `r` zone par défaut,
-`d` détails, `q` quitter.
+Keys (video window in front): `m` free / learning mode, `1`-`3` melody,
+`i` classifier, `c` calibrate, `r` default zone, `d` details, `q` quit.
 
-Chaque lancement écrit un journal image par image dans `journaux/`
-(`--sans-journal` pour l'éviter). Aucune image n'est enregistrée.
+Other options: `--close-threshold`, `--open-threshold`, `--closing-frames`,
+`--delay` (selection delay, default 0.10 s), `--ai-threshold`, `--complexity`,
+`--fps`, `--direct-read`, `--camera`, `--volume`. `python air_piano.py --help`
+describes them.
 
-## Reproduire les résultats du rapport
+Each run writes a frame-by-frame log in `logs/` (`--no-log` to skip it).
+No image is saved.
 
-Les études repartent des 8 sessions de `donnees/`, sans webcam. Ordre conseillé :
+## Reproducing the report's results
 
-| commande | durée mesurée | produit |
+The studies start from the 8 sessions in `data/`, without the webcam. Suggested order:
+
+| command | measured time | produces |
 |---|---|---|
-| `python segmentation_classique.py` | 3 min 40 s | `resultats/segmentation_classique.txt` et `.csv`, vidéos `resultats/*_segmentation.mp4` |
-| `python reduction_bruit.py` | 10 min | `resultats/reduction_bruit.txt` |
-| `python entrainement.py` | 20 s | `resultats_entrainement.txt`, `modele_pincement.json` (utilisé par l'application) |
-| `python figures_rapport.py` | 45 s | `resultats/figures/fig_etapes.png`, `fig_conditions.png`, `histogramme_cr.csv` |
+| `python classical_segmentation.py` | 3 min 40 s | `results/classical_segmentation.txt` and `.csv`, videos `results/*_segmentation.mp4` |
+| `python noise_reduction.py` | 10 min | `results/noise_reduction.txt` |
+| `python train.py` | 20 s | `training_results.txt`, `pinch_model.json` (used by the application) |
+| `python report_figures.py` | 45 s | `results/figures/fig_steps.png`, `fig_conditions.png`, `cr_histogram.csv` |
 
-Durées mesurées le 26/11/2026 sur un MacBook Pro Intel Core i7-8559U (ordre de grandeur : elles varient selon la charge de la machine).
+Times measured on 26/11/2026 on a MacBook Pro Intel Core i7-8559U (order of
+magnitude: they vary with the machine's load).
 
-Les graines aléatoires sont fixées : les tableaux de résultats se reproduisent à
-l'identique. Seules les durées par image varient d'un lancement à l'autre.
+Random seeds are fixed: the result tables reproduce identically. Only the
+per-frame durations vary from one run to the next.
 
-Attention : ces scripts utilisent toutes les sessions listées dans
-`donnees/sessions.txt`. Une nouvelle collecte (`collecte.py`) modifie donc les
-résultats.
+Note: these scripts use every session listed in `data/sessions.txt`. A new
+recording (`python collect_data.py pinches` or `traps`) therefore changes the results.
 
-`resultats/figures/fig_interface.png` et `fig_refused.png` ne sont pas produites
-par un script : ce sont des captures d'écran de l'application du 25 novembre 2026,
-recadrées sur la fenêtre. Les captures d'origine en plein écran ne sont pas dans
-le dossier. Ces deux images ne sont donc pas reproductibles par
-`figures_rapport.py`.
+`results/figures/fig_interface.png` and `fig_refused.png` are not produced by a
+script: they are screenshots of the application taken on 25 November 2026,
+cropped to the window, so they show the French interface labels of that time.
+The original full-screen captures are not in the folder, so these two images
+cannot be reproduced by `report_figures.py`.
 
-Les chiffres de temps réel du rapport (images par seconde, délai image → ordre de
-jouer) viennent des journaux de jeu du 25 novembre dans `journaux/`, et non d'un
-script d'étude : relancer les études ne les reproduit pas.
+The report's real-time figures (frames per second, delay from frame to play
+order) come from the playing logs of 25 November in `logs/`, not from a study
+script: rerunning the studies does not reproduce them.
 
-## Organisation
+## Layout
 
-- Rapport du projet : `rapport_air_piano.pdf` (en anglais, 28 pages)
-- Application : `air_piano.py`, `camera.py`, `suivi_main.py`, `lissage.py`,
-  `clavier.py`, `pincement.py`, `son.py`, `apprentissage.py`, `affichage.py`,
+- Report: `air_piano_report.pdf`
+- Application: `air_piano.py`, `camera.py`, `hand_tracking.py`, `smoothing.py`,
+  `keyboard.py`, `pinch.py`, `sound.py`, `learning.py`, `display.py`,
   `calibration.json`
-- Couche décisionnelle : `caracteristiques.py`, `classifieur.py`,
-  `modele_pincement.json`, `collecte.py`, `entrainement.py`,
-  `resultats_entrainement.txt`
-- Études du cours : `segmentation_classique.py` (chaîne YCbCr, seuillage,
-  morphologie, soustraction, Prewitt), `reduction_bruit.py` (moyenneur, médian,
-  adaptatif, PSNR), `figures_rapport.py`
-- `etapes/` : scripts des étapes 1 à 5 du développement, conservés comme trace
-- `donnees/` : 8 sessions du 25/11/2026 (CSV des 21 points + vidéo), 4 conditions
-  (lamp normal, dark normal, lamp close, lamp far) × pincements / pièges.
-  `session_20261125_174538_pieges.mp4` est illisible ; son CSV reste utilisé
-  par `entrainement.py`.
-- `journaux/` : journaux image par image de l'application
-- `resultats/` : sorties des études et figures du rapport
+- Decision layer: `features.py`, `classifier.py`, `pinch_model.json`,
+  `collect_data.py`, `train.py`, `training_results.txt`
+- Course studies: `classical_segmentation.py` (YCbCr chain, thresholding,
+  morphology, subtraction, Prewitt), `noise_reduction.py` (mean, median,
+  adaptive filters, PSNR), `report_figures.py`
+- `steps/`: scripts of development steps 1 to 5, kept as a record
+- `data/`: 8 sessions from 25/11/2026 (CSV of the 21 points + video), 4 conditions
+  (lamp normal, dark normal, lamp close, lamp far) × pinches / traps.
+  `session_20261125_174538_traps.mp4` is unreadable; its CSV is still used
+  by `train.py`.
+- `logs/`: frame-by-frame logs of the application
+- `results/`: outputs of the studies and the report's figures
 
-## Limites connues
+The code, data and results were translated from French to English on
+2 December 2026; file names, column names and values changed, the numbers did not.
 
-Un seul utilisateur et une seule soirée d'enregistrement. Ni la précision de
-sélection des touches ni le délai geste → son mesuré par une référence externe
-n'ont encore été mesurés (voir le rapport).
+## Known limits
+
+One user and one evening of recordings. Neither key-selection accuracy nor the
+gesture-to-sound delay measured with an external reference has been measured
+yet (see the report).

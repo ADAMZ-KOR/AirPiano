@@ -1,0 +1,29 @@
+Air Piano - noise reduction
+
+== Part A: Gaussian noise added to a sharp frame from the project ==
+Reference image: 960 x 540 pixels, greyscale
+
+   std dev   L      noisy       mean     median   adaptive   (PSNR in dB, higher = better)
+        10   3      28.23      37.01      35.40      35.40
+        10   5      28.23      38.37      38.13      37.19
+        10   7      28.23      36.88      38.40      37.24
+        20   3      22.47      31.62      29.80      30.28
+        20   5      22.47      34.64      33.46      33.15
+        20   7      22.47      34.87      35.06      34.02
+        30   3      19.19      28.30      26.52      27.21
+        30   5      19.19      31.59      30.42      30.43
+        30   7      19.19      32.54      32.50      31.68
+
+== Part B: hand detection by MediaPipe on the dark sessions ==
+Videos replayed: session_20261125_173912_pinches.mp4, session_20261125_174257_traps.mp4
+(compressed videos: the rate without preprocessing may differ slightly from the one measured live)
+
+preprocessing                       173912_pinches        174257_traps     overall
+none                                         64.8%               64.3%       64.5%
+mean 5 x 5                                   65.2%               65.7%       65.5%
+median 5 x 5                                 66.0%               65.1%       65.5%
+adaptive 5 x 5                               64.3%               65.0%       64.7%
+gamma 0.4                                    50.7%               51.6%       51.2%
+gamma 0.4 then median 5 x 5                  52.8%               57.5%       55.5%
+
+How to read: share of frames where MediaPipe detects a hand.

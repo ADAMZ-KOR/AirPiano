@@ -1,8 +1,0 @@
-session_20261125_173430_pincements.csv | type pincements | 797 images | main 772 | complete | lamp, normal
-session_20261125_173725_pieges.csv | type pieges | 1020 images | main 933 | complete | lamp, normal
-session_20261125_173912_pincements.csv | type pincements | 795 images | main 513 | complete | dark, normal
-session_20261125_174051_pincements.csv | type pincements | 808 images | main 792 | complete | lamp, close
-session_20261125_174155_pincements.csv | type pincements | 823 images | main 801 | complete | lamp, far
-session_20261125_174257_pieges.csv | type pieges | 1038 images | main 664 | complete | dark, normal
-session_20261125_174424_pieges.csv | type pieges | 1045 images | main 935 | complete | lamp, close
-session_20261125_174538_pieges.csv | type pieges | 1041 images | main 947 | complete | lamp, far

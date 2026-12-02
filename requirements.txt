@@ -1,15 +1,14 @@
-# Air Piano - dépendances pour Mac Intel (x86_64), Python 3.12
+# Air Piano - dependencies for Intel Mac (x86_64), Python 3.12
 #
-# mediapipe 0.10.21 est la dernière version publiée avec un paquet
-# macOS Intel. Elle impose numpy < 2 et installe elle-même
-# opencv-contrib-python et sounddevice.
-# Ne pas installer opencv-python en plus : les deux paquets se
-# marchent dessus.
+# mediapipe 0.10.21 is the last release published with a macOS Intel
+# package. It requires numpy < 2 and itself installs
+# opencv-contrib-python and sounddevice.
+# Do not also install opencv-python: the two packages conflict.
 
 mediapipe==0.10.21
 numpy==1.26.4
 opencv-contrib-python==4.11.0.86
 
-# Uniquement pour entrainement.py (étape 8). L'application elle-même n'en a pas besoin :
-# le modèle entraîné est un petit fichier JSON lu avec NumPy.
+# Only for train.py (step 8). The application itself does not need it:
+# the trained model is a small JSON file read with NumPy.
 scikit-learn==1.9.1

@@ -1,0 +1,8 @@
+session_20261125_173430_pinches.csv | type pinches | 797 frames | hand 772 | complete | lamp, normal
+session_20261125_173725_traps.csv | type traps | 1020 frames | hand 933 | complete | lamp, normal
+session_20261125_173912_pinches.csv | type pinches | 795 frames | hand 513 | complete | dark, normal
+session_20261125_174051_pinches.csv | type pinches | 808 frames | hand 792 | complete | lamp, close
+session_20261125_174155_pinches.csv | type pinches | 823 frames | hand 801 | complete | lamp, far
+session_20261125_174257_traps.csv | type traps | 1038 frames | hand 664 | complete | dark, normal
+session_20261125_174424_traps.csv | type traps | 1045 frames | hand 935 | complete | lamp, close
+session_20261125_174538_traps.csv | type traps | 1041 frames | hand 947 | complete | lamp, far

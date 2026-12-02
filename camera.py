@@ -1,23 +1,22 @@
-"""Air Piano - accès à la webcam.
+"""Air Piano - webcam access.
 
-Rôle dans la chaîne de traitement : acquisition, redimensionnement et
-effet miroir. Tout le reste du programme travaille sur l'« image de
-travail » renvoyée par Camera.lire().
+Role in the processing pipeline: acquisition, resizing and mirroring.
+The rest of the program works on the "working image" returned by
+Camera.read().
 
-Lecture dans un fil d'exécution séparé
---------------------------------------
-Mesure faite sur le Mac du projet : la webcam fournit 30 images/s (une
-toutes les 33 ms), mais le traitement d'une image (détection, dessin,
-affichage) prend environ 36 ms. Or, lue directement, la caméra fait
-attendre l'image SUIVANTE à chaque lecture : après 36 ms de travail, il
-fallait encore patienter 30 ms. Résultat : une image sur deux était
-perdue et le programme tournait à 15 images/s.
+Reading in a separate thread
+----------------------------
+Measured on the project's Mac: the webcam delivers 30 frames/s (one
+every 33 ms), but processing one frame (detection, drawing, display)
+takes about 36 ms. When read directly, the camera makes each read wait
+for the NEXT frame: after 36 ms of work, another 30 ms of waiting were
+needed. Result: one frame in two was lost and the program ran at
+15 frames/s.
 
-Solution : un fil d'exécution lit la caméra en continu et ne garde que
-la dernière image. La boucle principale prend cette image dès qu'elle
-est prête, sans attendre, et peut demander dans combien de temps la
-suivante arrivera (temps_avant_prochaine_image) pour décider si elle a
-le temps de redessiner l'écran.
+Solution: a thread reads the camera continuously and keeps only the
+latest frame. The main loop takes that frame as soon as it is ready,
+without waiting, and can ask how long until the next one arrives
+(time_to_next_frame) to decide whether it has time to redraw the screen.
 """
 
 import sys
@@ -29,136 +28,137 @@ import cv2
 
 
 class Camera:
-    """Webcam qui fournit des images réduites et en miroir.
+    """Webcam that delivers downscaled, mirrored frames.
 
-    - Redimensionnement : la webcam fournit du 1280 x 720. On réduit à
-      960 pixels de large : la fenêtre tient sur l'écran du portable et il
-      y a presque deux fois moins de pixels à convertir et à dessiner.
-      Limite : on perd du détail, ce qui peut gêner si la main est très
-      loin de la caméra.
-    - Miroir : retournement horizontal, pour qu'un déplacement de la main
-      vers la droite soit un déplacement vers la droite à l'écran. Il est
-      fait AVANT la détection : toutes les coordonnées calculées ensuite
-      sont donc directement celles de l'écran.
+    - Resizing: the webcam delivers 1280 x 720. We reduce it to 960
+      pixels wide: the window fits on the laptop screen and there are
+      almost half as many pixels to convert and draw.
+      Limitation: detail is lost, which can be a problem if the hand is
+      very far from the camera.
+    - Mirroring: horizontal flip, so that moving the hand to the right
+      moves it to the right on screen. It is done BEFORE detection, so
+      every coordinate computed afterwards is directly a screen coordinate.
     """
 
-    def __init__(self, numero: int = 0, largeur: int = 1280, hauteur: int = 720,
-                 largeur_travail: int = 960, ips: Optional[int] = None,
-                 fil_separe: bool = True):
-        self.numero = numero
-        self.largeur_travail = largeur_travail
-        self.fil_separe = fil_separe
-        # Instant d'arrivée de la dernière image renvoyée par lire() (horloge perf_counter).
-        self.instant_image = 0.0
-        # Durée estimée entre deux images de la caméra, en secondes (mise à jour en continu).
-        self.periode = 1.0 / 30.0
+    def __init__(self, index: int = 0, width: int = 1280, height: int = 720,
+                 work_width: int = 960, fps: Optional[int] = None,
+                 threaded: bool = True):
+        # index: index of the camera device to open (0 = default camera).
+        # fps: requested frame rate in frames per second (optional).
+        self.index = index
+        self.work_width = work_width
+        self.threaded = threaded
+        # Arrival time of the last frame returned by read() (perf_counter clock).
+        self.frame_time = 0.0
+        # Estimated time between two camera frames, in seconds (updated continuously).
+        self.period = 1.0 / 30.0
 
-        # Sur macOS, AVFoundation est le système natif d'accès aux caméras.
-        # La caméra est ouverte dans le fil principal (exigé par macOS).
+        # On macOS, AVFoundation is the native camera access framework.
+        # The camera is opened in the main thread (required by macOS).
         if sys.platform == "darwin":
-            self._capture = cv2.VideoCapture(numero, cv2.CAP_AVFOUNDATION)
+            self._capture = cv2.VideoCapture(index, cv2.CAP_AVFOUNDATION)
         else:
-            self._capture = cv2.VideoCapture(numero)
+            self._capture = cv2.VideoCapture(index)
 
-        # Ce sont des demandes : la caméra choisit la résolution la plus
-        # proche qu'elle sait fournir.
-        self._capture.set(cv2.CAP_PROP_FRAME_WIDTH, largeur)
-        self._capture.set(cv2.CAP_PROP_FRAME_HEIGHT, hauteur)
-        if ips is not None:
-            self._capture.set(cv2.CAP_PROP_FPS, ips)  # demande facultative, peut être ignorée
+        # These are requests: the camera picks the closest resolution
+        # it can deliver.
+        self._capture.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+        self._capture.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+        if fps is not None:
+            self._capture.set(cv2.CAP_PROP_FPS, fps)  # optional request, may be ignored
 
-        # État partagé entre le fil de lecture et la boucle principale.
+        # State shared between the reader thread and the main loop.
         self._condition = threading.Condition()
-        self._derniere = None        # dernière image brute reçue
-        self._instant_derniere = 0.0
-        self._numero_derniere = 0    # augmente à chaque nouvelle image
-        self._numero_rendu = 0       # numéro de la dernière image donnée à lire()
-        self._actif = False
-        self._fil: Optional[threading.Thread] = None
+        self._latest = None          # latest raw frame received
+        self._latest_time = 0.0
+        self._latest_count = 0       # increases with every new frame
+        self._returned_count = 0     # count of the last frame handed out by read()
+        self._running = False
+        self._thread: Optional[threading.Thread] = None
 
-        if self.fil_separe and self._capture.isOpened():
-            self._actif = True
-            self._fil = threading.Thread(target=self._lire_en_continu, daemon=True)
-            self._fil.start()
+        if self.threaded and self._capture.isOpened():
+            self._running = True
+            self._thread = threading.Thread(target=self._read_continuously, daemon=True)
+            self._thread.start()
 
-    def est_ouverte(self) -> bool:
+    def is_open(self) -> bool:
         return self._capture.isOpened()
 
-    def _lire_en_continu(self) -> None:
-        """Fil de lecture : attend chaque image de la caméra et garde la plus récente."""
-        while self._actif:
-            lue, image = self._capture.read()
-            instant = time.perf_counter()
-            if not lue or image is None:
+    def _read_continuously(self) -> None:
+        """Reader thread: waits for each camera frame and keeps the most recent one."""
+        while self._running:
+            ok, image = self._capture.read()
+            now = time.perf_counter()
+            if not ok or image is None:
                 time.sleep(0.01)
                 continue
             with self._condition:
-                if self._numero_derniere > 0:
-                    ecart = instant - self._instant_derniere
-                    if 0.005 < ecart < 0.5:   # moyenne glissante, sans les valeurs aberrantes
-                        self.periode = 0.9 * self.periode + 0.1 * ecart
-                self._derniere = image
-                self._instant_derniere = instant
-                self._numero_derniere += 1
+                if self._latest_count > 0:
+                    gap = now - self._latest_time
+                    if 0.005 < gap < 0.5:   # moving average, ignoring outliers
+                        self.period = 0.9 * self.period + 0.1 * gap
+                self._latest = image
+                self._latest_time = now
+                self._latest_count += 1
                 self._condition.notify_all()
 
-    def lire(self, delai_max: float = 0.2):
-        """Renvoie l'image de travail (BGR, réduite, en miroir), ou None si aucune image n'arrive.
+    def read(self, max_wait: float = 0.2):
+        """Returns the working image (BGR, downscaled, mirrored), or None if no frame arrives.
 
-        Ne renvoie jamais deux fois la même image : s'il n'y en a pas de
-        nouvelle, attend la suivante (au plus delai_max secondes).
+        Never returns the same frame twice: if there is no new one, waits
+        for the next (at most max_wait seconds).
         """
-        if self.fil_separe:
+        if self.threaded:
             with self._condition:
-                nouvelle = self._condition.wait_for(
-                    lambda: self._numero_derniere != self._numero_rendu, timeout=delai_max)
-                if not nouvelle:
+                new = self._condition.wait_for(
+                    lambda: self._latest_count != self._returned_count, timeout=max_wait)
+                if not new:
                     return None
-                image = self._derniere
-                self.instant_image = self._instant_derniere
-                self._numero_rendu = self._numero_derniere
+                image = self._latest
+                self.frame_time = self._latest_time
+                self._returned_count = self._latest_count
         else:
-            lue, image = self._capture.read()
-            self.instant_image = time.perf_counter()
-            if not lue or image is None:
+            ok, image = self._capture.read()
+            self.frame_time = time.perf_counter()
+            if not ok or image is None:
                 return None
 
-        hauteur, largeur = image.shape[:2]
-        if largeur > self.largeur_travail:
-            echelle = self.largeur_travail / largeur
-            taille = (self.largeur_travail, round(hauteur * echelle))
-            # INTER_AREA moyenne les pixels : c'est l'interpolation adaptée
-            # à une réduction (moins de crénelage et de bruit).
-            image = cv2.resize(image, taille, interpolation=cv2.INTER_AREA)
+        height, width = image.shape[:2]
+        if width > self.work_width:
+            scale = self.work_width / width
+            size = (self.work_width, round(height * scale))
+            # INTER_AREA averages pixels: it is the interpolation suited
+            # to downscaling (less aliasing and noise).
+            image = cv2.resize(image, size, interpolation=cv2.INTER_AREA)
 
         return cv2.flip(image, 1)
 
-    def temps_avant_prochaine_image(self) -> float:
-        """Temps estimé, en secondes, avant l'arrivée de la prochaine image de la caméra.
+    def time_to_next_frame(self) -> float:
+        """Estimated time, in seconds, before the next camera frame arrives.
 
-        Sert à la boucle principale pour savoir si elle a le temps de
-        redessiner l'écran sans faire attendre l'image suivante. Négatif si
-        cette image est sans doute déjà là. Infini en lecture directe.
+        Lets the main loop know whether it has time to redraw the screen
+        without delaying the next frame. Negative if that frame has
+        probably already arrived. Infinite when reading directly.
         """
-        if not self.fil_separe:
+        if not self.threaded:
             return float("inf")
         with self._condition:
-            if self._numero_derniere != self._numero_rendu:
+            if self._latest_count != self._returned_count:
                 return 0.0
-            return self._instant_derniere + self.periode - time.perf_counter()
+            return self._latest_time + self.period - time.perf_counter()
 
-    def fermer(self) -> None:
-        self._actif = False
-        if self._fil is not None:
-            self._fil.join(timeout=1.0)
-            self._fil = None
+    def close(self) -> None:
+        self._running = False
+        if self._thread is not None:
+            self._thread.join(timeout=1.0)
+            self._thread = None
         self._capture.release()
 
 
-def afficher_aide_camera(numero: int, script: str) -> None:
-    """Message d'aide commun quand la caméra ne s'ouvre pas."""
-    print(f"Impossible d'ouvrir la caméra {numero}.")
-    print("- Autorise le Terminal : Réglages Système > Confidentialité et sécurité > Appareil photo,")
-    print("  puis quitte complètement le Terminal (Cmd+Q) et relance-le.")
-    print("- Ferme les applications qui utilisent la webcam (FaceTime, Zoom, Teams...).")
-    print(f"- Essaie un autre numéro : python {script} --camera 1")
+def show_camera_help(camera_index: int, script: str) -> None:
+    """Common help message when the camera does not open."""
+    print(f"Cannot open camera {camera_index}.")
+    print("- Allow the Terminal: System Settings > Privacy & Security > Camera,")
+    print("  then quit the Terminal completely (Cmd+Q) and restart it.")
+    print("- Close applications that use the webcam (FaceTime, Zoom, Teams...).")
+    print(f"- Try another number: python {script} --camera 1")

@@ -1,0 +1,90 @@
+Air Piano - training run of 02/12/2026 23:42 (scikit-learn 1.9.1)
+
+== Sessions used ==
+  session_20261125_173430_pinches.csv        pinches     condition "lamp, normal": 797 frames, hand detected 97 %, 91 positive frames, 547 negative
+  session_20261125_173725_traps.csv          traps       condition "lamp, normal": 1020 frames, hand detected 91 %, 0 positive frames, 894 negative
+  session_20261125_173912_pinches.csv        pinches     condition "dark, normal": 795 frames, hand detected 65 %, 47 positive frames, 248 negative
+  session_20261125_174051_pinches.csv        pinches     condition "lamp, close": 808 frames, hand detected 98 %, 82 positive frames, 594 negative
+  session_20261125_174155_pinches.csv        pinches     condition "lamp, far": 823 frames, hand detected 97 %, 81 positive frames, 610 negative
+  session_20261125_174257_traps.csv          traps       condition "dark, normal": 1038 frames, hand detected 64 %, 0 positive frames, 618 negative
+  session_20261125_174424_traps.csv          traps       condition "lamp, close": 1045 frames, hand detected 89 %, 0 positive frames, 885 negative
+  session_20261125_174538_traps.csv          traps       condition "lamp, far": 1041 frames, hand detected 91 %, 0 positive frames, 894 negative
+
+== 1. Threshold method alone ==
+  lamp, normal     pinches : 19/20 detected, 1 missed, 1 extra
+      slot  4 missed (hand 100 %, minimum measure 0.23) -> decision: below the threshold but not triggered (not re-armed or shifted)
+  lamp, normal     traps   : 7 unintended triggers
+  dark, normal     pinches : 9/20 detected, 11 missed, 2 extra
+      slot  1 missed (hand  86 %, minimum measure 0.63) -> measure: never below the closing threshold
+      slot  5 missed (hand  38 %, minimum measure 0.55) -> tracking: hand not detected for more than 30 % of the slot
+      slot  6 missed (hand   0 %, minimum measure nan) -> tracking: hand not detected for more than 30 % of the slot
+      slot  7 missed (hand  51 %, minimum measure 0.66) -> tracking: hand not detected for more than 30 % of the slot
+      slot  9 missed (hand  59 %, minimum measure 0.44) -> tracking: hand not detected for more than 30 % of the slot
+      slot 12 missed (hand  65 %, minimum measure 0.42) -> tracking: hand not detected for more than 30 % of the slot
+      slot 13 missed (hand 100 %, minimum measure 0.35) -> measure: never below the closing threshold
+      slot 16 missed (hand  43 %, minimum measure 0.34) -> tracking: hand not detected for more than 30 % of the slot
+      slot 17 missed (hand   9 %, minimum measure 0.86) -> tracking: hand not detected for more than 30 % of the slot
+      slot 18 missed (hand  43 %, minimum measure 0.64) -> tracking: hand not detected for more than 30 % of the slot
+      slot 20 missed (hand  30 %, minimum measure 0.51) -> tracking: hand not detected for more than 30 % of the slot
+  lamp, close      pinches : 19/20 detected, 1 missed, 0 extra
+      slot 15 missed (hand 100 %, minimum measure 0.26) -> measure: never below the closing threshold
+  lamp, far        pinches : 16/20 detected, 4 missed, 0 extra
+      slot  1 missed (hand 100 %, minimum measure 0.43) -> measure: never below the closing threshold
+      slot  8 missed (hand  95 %, minimum measure 0.20) -> decision: below the threshold but not triggered (not re-armed or shifted)
+      slot  9 missed (hand 100 %, minimum measure 0.30) -> measure: never below the closing threshold
+      slot 14 missed (hand 100 %, minimum measure 0.27) -> measure: never below the closing threshold
+  dark, normal     traps   : 2 unintended triggers
+  lamp, close      traps   : 13 unintended triggers
+  lamp, far        traps   : 7 unintended triggers
+
+== 2. Thresholds + classifier approval (probability > 0.5) ==
+Cross-validation: 4 conditions, each held out in turn.
+
+  method                              detected   missed    extra     unintended
+  thresholds only                       63/80        17        3             29
+  thresholds + logistic regression      61/80        19        3              7
+  thresholds + random forest            62/80        18        3              3
+  thresholds + gradient boosting        62/80        18        3              0
+  (traps: 3.7 minutes of gestures in total)
+
+  As precision / recall / F1 (per event):
+  method                               TP   FP   FN  precision   recall     F1
+  thresholds only                      63   32   17       0.66     0.79   0.72
+  thresholds + logistic regression     61   10   19       0.86     0.76   0.81
+  thresholds + random forest           62    6   18       0.91     0.78   0.84
+  thresholds + gradient boosting       62    3   18       0.95     0.78   0.86
+
+  Logistic regression by probability threshold:
+    p > 0.3 : 62/80 detected, 9 unintended
+    p > 0.5 : 61/80 detected, 7 unintended
+    p > 0.7 : 59/80 detected, 1 unintended
+    p > 0.9 : 59/80 detected, 1 unintended
+
+  Logistic regression, frame by frame, out of sample (threshold 0.5):
+    confusion matrix           pred. 0    pred. 1
+    actual 0 (other)              4963        327
+    actual 1 (pinch)                40        261
+    precision 0.44, recall 0.87, F1 0.59, accuracy 0.934
+    (imbalanced classes: 301 positive frames out of 5591; accuracy alone would be misleading)
+
+== 3. Final model (logistic regression, all sessions) ==
+  301 positive frames, 5290 negative frames
+  Weights of the standardised features (most influential first):
+    middle_extension           +8.52
+    pinch                      -4.45
+    thumb_ring                 -2.79
+    ring_extension             -2.03
+    index_speed                +1.64
+    wrist_speed                -1.61
+    index_extension            -1.34
+    pinch_var_0.2s             -1.28
+    palm_depth                 -1.28
+    little_extension           -0.74
+    pinch_var_0.1s             +0.72
+    thumb_little               +0.69
+    thumb_index_mid            +0.67
+    palm_width                 -0.43
+    thumb_middle               +0.39
+    thumb_index_depth          +0.19
+  Maximum gap between scikit-learn and the application's computation: 4.44e-16
+  Model saved: pinch_model.json
