@@ -69,6 +69,7 @@ script d'étude : relancer les études ne les reproduit pas.
 
 ## Organisation
 
+- Rapport du projet : `rapport_air_piano.pdf` (en anglais, 28 pages)
 - Application : `air_piano.py`, `camera.py`, `suivi_main.py`, `lissage.py`,
   `clavier.py`, `pincement.py`, `son.py`, `apprentissage.py`, `affichage.py`,
   `calibration.json`
