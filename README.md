@@ -14,7 +14,8 @@ two-threshold state machine, then an optional classifier → synthesised note.
 Everything runs on the Mac alone: built-in webcam and speakers, no Internet
 and no external hardware.
 
-The project report is `air_piano_report.pdf` (28 pages).
+The project report is `air_piano_report.pdf` (28 pages) and the A1 poster is
+`air_piano_poster.pdf`.
 
 ## Installation (macOS, Python 3.12)
 
@@ -75,7 +76,7 @@ script: rerunning the studies does not reproduce them.
 
 ## Layout
 
-- Report: `air_piano_report.pdf`
+- Report and poster: `air_piano_report.pdf`, `air_piano_poster.pdf`
 - Application: `air_piano.py`, `camera.py`, `hand_tracking.py`, `smoothing.py`,
   `keyboard.py`, `pinch.py`, `sound.py`, `learning.py`, `display.py`,
   `calibration.json`
